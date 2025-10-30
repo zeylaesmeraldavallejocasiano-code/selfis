@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>#NorteDeVeracruz — Selfies solidarias</title>
+<style>
+  :root{
+    --bg:#f6f6f6;
+    --card:#ffffff;
+    --accent:#ff7a1a; /* naranja */
+    --accent-dark:#e26000;
+    --muted:#666;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,"Helvetica Neue",Arial;
+    background:var(--bg);
+    color:#111;
+    display:flex;
+    align-items:flex-start;
+    justify-content:center;
+    padding:18px;
+    min-height:100vh;
+  }
+
+  .app {
+    width:100%;
+    max-width:980px;
+    margin:0 auto;
+  }
+
+  header{
+    display:flex;
+    gap:16px;
+    align-items:center;
+    margin-bottom:14px;
+  }
+  header h1{
+    margin:0;
+    font-size:20px;
+  }
+  .grid{
+    display:grid;
+    grid-template-columns: 1fr 360px;
+    gap:18px;
+  }
+
+  /* Left panel (camera / canvas) */
+  .panel {
+    background:var(--card);
+    padding:14px;
+    border-radius:12px;
+    box-shadow:0 6px 18px rgba(10,10,10,0.07);
+  }
+
+  .video-wrap{
+    position:relative;
+    border-radius:10px;
+    overflow:hidden;
+    background:#000;
+    min-height:220px;
+  }
+  video, canvas, img.preview {
+    width:100%;
+    height:auto;
+    display:block;
+    max-height:520px;
+  }
+
+  .controls{
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    margin-top:10px;
+  }
+  button, select, label.file-btn {
+    border:0;
+    padding:10px 12px;
+    border-radius:8px;
+    cursor:pointer;
+    font-weight:600;
+    font-size:14px;
+    background:var(--accent);
+    color:#fff;
+  }
+  button.ghost{ background:transparent; color:var(--accent); border:1px solid rgba(0,0,0,0.06); font-weight:600;}
+  label.file-btn{ display:inline-block; }
+  input[type=file]{ display:none; }
+
+  /* Right panel (frames + share) */
+  .side {
+    background:var(--card);
+    padding:14px;
+    border-radius:12px;
+    box-shadow:0 6px 18px rgba(10,10,10,0.07);
+    height:100%;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+
+  .frames-grid{
+    display:grid;
+    grid-template-columns:repeat(2,1fr);
+    gap:8px;
+    max-height:360px;
+    overflow:auto;
+    padding-right:6px;
+  }
+  .frame-thumb{
+    border-radius:8px;
+    height:120px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:linear-gradient(180deg,#fff0 0,#fff0 50%);
+    border:3px solid rgba(0,0,0,0.04);
+    cursor:pointer;
+    position:relative;
+  }
+  .frame-thumb[data-selected="true"]{
+    outline:4px solid rgba(255,122,26,0.18);
+    transform:scale(1.02);
+  }
+  .frame-label{
+    position:absolute;
+    bottom:6px;
+    left:6px;
+    right:6px;
+    text-align:left;
+    font-weight:700;
+    font-size:12px;
+    color:#fff;
+    text-shadow:0 1px 2px rgba(0,0,0,0.4);
+  }
+
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:6px; }
+  .share-btn{ background:#25D366; } /* whatsapp-ish */
+  .save-btn{ background:#388e3c; }
+  .native-share{ background:#1565c0; }
+
+  footer.small{
+    font-size:12px;
+    color:var(--muted);
+    text-align:center;
+    margin-top:10px;
+  }
+
+  /* responsive */
+  @media (max-width:900px){
+    .grid{ grid-template-columns: 1fr; }
+    .side{ order:2; }
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <h1>#NorteDeVeracruz — Selfies que dan vida</h1>
+      <div style="flex:1"></div>
+      <div style="font-size:13px;color:var(--muted)">Proyecto solidario — subir y compartir</div>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT -->
+      <div class="panel">
+        <div class="video-wrap">
+          <video id="video" autoplay playsinline></video>
+          <!-- canvas will be used for final composition (hidden by default) -->
+          <canvas id="canvas" style="display:none;"></canvas>
+          <!-- preview image -->
+          <img id="preview" class="preview" alt="Previsualización" style="display:none;margin-top:0" />
+        </div>
+
+        <div class="controls">
+          <button id="startCam">Iniciar cámara</button>
+          <button id="takePhoto" class="ghost">Tomar foto</button>
+
+          <label class="file-btn">
+            Subir foto
+            <input id="fileInput" type="file" accept="image/*">
+          </label>
+
+          <button id="applyFrame" class="ghost">Aplicar marco</button>
+        </div>
+
+        <div style="margin-top:10px; font-size:13px; color:var(--muted)">
+          Si compartes desde móvil, usa <strong>Compartir</strong> para abrir WhatsApp/Facebook/Instagram nativo.
+        </div>
+
+        <div style="margin-top:12px;">
+          <strong>Preview:</strong>
+          <div id="previewInfo" style="font-size:13px;color:var(--muted)">No hay imagen aún.</div>
+        </div>
+
+      </div>
+
+      <!-- RIGHT -->
+      <aside class="side">
+        <div>
+          <strong>Elige un marco</strong>
+          <div style="font-size:13px;color:var(--muted)">10 marcos temáticos #NorteDeVeracruz</div>
+        </div>
+
+        <div class="frames-grid" id="framesGrid" aria-live="polite">
+          <!-- thumbnails populated by JS -->
+        </div>
+
+        <div>
+          <label for="messageText" style="font-weight:700">Texto (opcional)</label>
+          <input id="messageText" style="width:100%;padding:8px;border-radius:8px;border:1px solid #eee;margin-top:6px" placeholder="#NorteDeVeracruz — Estamos contigo" />
+        </div>
+
+        <div class="actions">
+          <button id="downloadBtn" class="save-btn">Descargar</button>
+          <button id="nativeShare" class="native-share">Compartir (nativo)</button>
+          <button id="waShare" class="share-btn">Compartir por WhatsApp</button>
+        </div>
+
+        <div style="font-size:13px;color:var(--muted);margin-top:8px;">
+          Nota: Si tu navegador soporta compartir archivos (Android/iOS modernos), el botón <strong>Compartir (nativo)</strong> abrirá la lista de apps (WhatsApp, FB, Instagram, etc.) y permitirá adjuntar la imagen directamente.
+        </div>
+
+        <div style="margin-top:8px;">
+          <button id="resetBtn" class="ghost">Reiniciar</button>
+        </div>
+
+        <div class="footer small">Diseñado para GitHub Pages — compatible con móviles</div>
+      </aside>
+    </div>
+  </div>
+
+<script>
+/*
+  App logic:
+  - camera start / stop
+  - load image from file
+  - show preview
+  - build 10 frames programmatically (drawFrame function)
+  - show thumbnails (small canvases)
+  - selected frame applied when user clicks "Aplicar marco"
+  - download and share: create blob from canvas -> File -> navigator.share if available
+  - fallback for WhatsApp: open api.whatsapp.com with text (user may need to attach image manually)
+*/
+
+const video = document.getElementById('video');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const preview = document.getElementById('preview');
+const previewInfo = document.getElementById('previewInfo');
+const fileInput = document.getElementById('fileInput');
+const framesGrid = document.getElementById('framesGrid');
+const messageText = document.getElementById('messageText');
+
+let stream = null;
+let currentImage = null; // Image object
+let selectedFrameIndex = 0;
+
+const FRAME_W = 1200;
+const FRAME_H = 800;
+
+/* --- Frame definitions (10 marcos estilo Veracruz) --- 
+   We'll create frame objects with colors, phrase, decorations.
+*/
+const frames = [
+  { name: "Unidos", color:"#ff7a1a", sub:"#NorteDeVeracruz", title:"Estamos contigo", decor:"butterflies" },
+  { name: "YoMeUno", color:"#ff8f3a", sub:"#NorteDeVeracruz", title:"Yo me uno", decor:"hands" },
+  { name: "Juntos", color:"#ff6b00", sub:"#NorteDeVeracruz", title:"Juntos por Veracruz", decor:"ribbon" },
+  { name: "Apoyo", color:"#ff9b4d", sub:"#NorteDeVeracruz", title:"Apoyo al Norte", decor:"dots" },
+  { name: "Union", color:"#ff7700", sub:"#NorteDeVeracruz", title:"Unidos estamos", decor:"butterflies" },
+  { name: "NoMas", color:"#ff8a2b", sub:"#NorteDeVeracruz", title:"No más violencia", decor:"handprint" },
+  { name: "Solidario", color:"#ff9933", sub:"#NorteDeVeracruz", title:"Solidaridad con Veracruz", decor:"stars" },
+  { name: "Corazon", color:"#ff7b1a", sub:"#NorteDeVeracruz", title:"Con corazón", decor:"heart" },
+  { name: "Respeto", color:"#ff8c2b", sub:"#NorteDeVeracruz", title:"Respeto y apoyo", decor:"ribbon" },
+  { name: "Fuerza", color:"#ff6a00", sub:"#NorteDeVeracruz", title:"Fuerza Veracruz", decor:"handprint" }
+];
+
+/* drawFrame(ctx, w, h, frame, thumbnail)
+   Draws a frame on given canvas context. If thumbnail==true, draws a small simplified version.
+*/
+function drawFrame(ctx, w, h, frame, thumbnail=false){
+  // clear
+  ctx.clearRect(0,0,w,h);
+
+  // outer background gradient for depth
+  const g = ctx.createLinearGradient(0,0,w,h);
+  g.addColorStop(0, shadeColor(frame.color,0.06));
+  g.addColorStop(1, shadeColor(frame.color,-0.06));
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,w,h);
+
+  // draw thick border as the real frame (simulate foam board)
+  const border = Math.round(Math.min(w,h) * (thumbnail ? 0.12 : 0.14));
+  ctx.fillStyle = frame.color;
+  // top
+  ctx.fillRect(0,0,w,border);
+  // bottom
+  ctx.fillRect(0,h-border,w,border);
+  // left
+  ctx.fillRect(0,0,border,h);
+  // right
+  ctx.fillRect(w-border,0,border,h);
+
+  // inner cutout - leave as transparent (we won't clear so when composing we draw photo first then overlay)
+  // Draw texts and decorations on borders:
+
+  // Title on top-left corner (white text)
+  ctx.fillStyle = "#fff";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  let titleFont = thumbnail ? Math.max(10, Math.round(border*0.23)) + "px sans-serif" : Math.round(border*0.5) + "px sans-serif";
+  ctx.font = `700 ${titleFont}`;
+  ctx.fillText(frame.title, border + (thumbnail?6:14), Math.round(border/2));
+
+  // Sub-hashtag bottom-left
+  ctx.textAlign = "left";
+  let subFont = thumbnail ? Math.max(9, Math.round(border*0.18)) + "px sans-serif" : Math.round(border*0.32) + "px sans-serif";
+  ctx.font = `600 ${subFont}`;
+  ctx.fillText(frame.sub, border + (thumbnail?6:14), h - Math.round(border/2));
+
+  // Right vertical word "ÚNETE"
+  ctx.save();
+  ctx.translate(w - Math.round(border/2), h/2);
+  ctx.rotate(Math.PI/2);
+  ctx.textAlign = "center";
+  ctx.font = `700 ${thumbnail ? Math.round(border*0.38) + "px sans-serif" : Math.round(border*0.48) + "px sans-serif"}`;
+  ctx.fillText("ÚNETE", 0, 0);
+  ctx.restore();
+
+  // Add small decoration shapes depending on frame.decor
+  const decoSize = thumbnail ? 12 : Math.round(border*0.32);
+  ctx.fillStyle = "rgba(255,255,255,0.95)";
+
+  if(frame.decor === "butterflies"){
+    drawButterfly(ctx, w-border- (thumbnail?24:36), border + (thumbnail?12:18), decoSize);
+    drawButterfly(ctx, border + (thumbnail?12:18), h - border - (thumbnail?24:36), decoSize*0.9);
+  } else if(frame.decor === "hands" || frame.decor === "handprint"){
+    drawHandprint(ctx, border + (thumbnail?14:20), border + (thumbnail?14:20), decoSize*1.6);
+    if(!thumbnail) drawHandprint(ctx, w - border - 80, h - border - 80, decoSize*1.4);
+  } else if(frame.decor === "ribbon"){
+    drawRibbon(ctx, w/2, border/2 + (thumbnail?6:14), decoSize*1.6);
+  } else if(frame.decor === "dots"){
+    for(let i=0;i<6;i++){
+      ctx.beginPath();
+      ctx.arc(w - border - 20 - i*decoSize*0.6, border + 18 + i*(decoSize*0.2), decoSize*0.45,0,Math.PI*2);
+      ctx.fill();
+    }
+  } else if(frame.decor === "stars"){
+    drawStar(ctx, w - border - 30, border + 30, decoSize*0.8);
+    drawStar(ctx, w - border - 60, border + 60, decoSize*0.6);
+  } else if(frame.decor === "heart"){
+    drawHeart(ctx, w - border - 40, h - border - 40, decoSize);
+  }
+
+  // small hashtag bottom center if not thumbnail
+  if(!thumbnail){
+    ctx.textAlign = "center";
+    ctx.font = `700 ${Math.round(border*0.28)}px sans-serif`;
+    ctx.fillText("#NorteDeVeracruz", w/2, h - Math.round(border/2));
+  }
+}
+
+/* Drawing helpers */
+function drawButterfly(ctx,x,y,size){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.beginPath();
+  ctx.ellipse(-size*0.6,0,size*0.7,size*0.45,0,0,Math.PI*2);
+  ctx.ellipse(size*0.6,0,size*0.55,size*0.4,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.fillStyle = "rgba(255,255,255,0.85)";
+  ctx.ellipse(0,0,size*0.25,size*0.14,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHandprint(ctx,x,y,size){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.beginPath();
+  ctx.arc(0,0,size*0.6,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRibbon(ctx,x,y,size){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.beginPath();
+  ctx.moveTo(-size,0);
+  ctx.quadraticCurveTo(0,size, size,0);
+  ctx.quadraticCurveTo(0,-size,-size,0);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawStar(ctx,x,y,size){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.beginPath();
+  for(let i=0;i<5;i++){
+    ctx.lineTo(0, -size);
+    ctx.rotate(Math.PI/5);
+    ctx.lineTo(0, -size/3);
+    ctx.rotate(Math.PI/5);
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawHeart(ctx,x,y,size){
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.beginPath();
+  ctx.moveTo(0,-size/3);
+  ctx.bezierCurveTo(size/2,-size*0.9, size*1.4,-size*0.1, 0,size);
+  ctx.bezierCurveTo(-size*1.4,-size*0.1, -size/2,-size*0.9, 0,-size/3);
+  ctx.fill();
+  ctx.restore();
+}
+
+/* color helper */
+function shadeColor(hex, percent){
+  // hex like #rrggbb
+  const f = hex.slice(1);
+  const t = percent<0?0:255;
+  const p = Math.abs(percent);
+  const R = parseInt(f.substring(0,2),16);
+  const G = parseInt(f.substring(2,4),16);
+  const B = parseInt(f.substring(4,6),16);
+  const newR = Math.round((t - R) * p) + R;
+  const newG = Math.round((t - G) * p) + G;
+  const newB = Math.round((t - B) * p) + B;
+  return `rgb(${newR},${newG},${newB})`;
+}
+
+/* Populate thumbnails */
+function populateThumbnails(){
+  frames.forEach((f,i)=>{
+    const thumb = document.createElement('canvas');
+    thumb.width = 300;
+    thumb.height = 180;
+    thumb.className = "frame-thumb";
+    thumb.dataset.index = i;
+    const tctx = thumb.getContext('2d');
+    drawFrame(tctx, thumb.width, thumb.height, f, true);
+
+    // overlay label
+    tctx.fillStyle = "rgba(0,0,0,0.28)";
+    tctx.fillRect(0, thumb.height - 28, thumb.width, 28);
+    tctx.fillStyle = "#fff";
+    tctx.font = "600 13px sans-serif";
+    tctx.textAlign = "left";
+    tctx.fillText(f.title, 8, thumb.height - 8);
+
+    // wrap in div for click handling
+    const wrap = document.createElement('div');
+    wrap.className = "frame-thumb";
+    wrap.appendChild(thumb);
+    wrap.dataset.index = i;
+    wrap.title = f.title;
+    wrap.onclick = () => selectFrame(i, wrap);
+    framesGrid.appendChild(wrap);
+
+    // default select first
+    if(i===0){
+      selectFrame(0, wrap);
+    }
+  });
+}
+
+/* select frame */
+function selectFrame(index, element){
+  selectedFrameIndex = index;
+  // remove previously selected
+  document.querySelectorAll('.frame-thumb').forEach(el=>{
+    el.dataset.selected = "false";
+  });
+  element.dataset.selected = "true";
+}
+
+/* Camera */
+document.getElementById('startCam').addEventListener('click', async ()=>{
+  if(stream){
+    // stop
+    stream.getTracks().forEach(t=>t.stop());
+    stream = null;
+    video.srcObject = null;
+    document.getElementById('startCam').textContent = "Iniciar cámara";
+    return;
+  }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"user"}, audio:false});
+    video.srcObject = stream;
+    document.getElementById('startCam').textContent = "Detener cámara";
+  }catch(err){
+    alert("No fue posible acceder a la cámara. Asegúrate de dar permisos.");
+    console.error(err);
+  }
+});
+
+/* Take photo */
+document.getElementById('takePhoto').addEventListener('click', ()=>{
+  if(!video || !video.videoWidth) return alert("Inicia la cámara primero.");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const tmpCtx = canvas.getContext('2d');
+  tmpCtx.drawImage(video,0,0,canvas.width,canvas.height);
+  const dataURL = canvas.toDataURL('image/png');
+  showPreviewFromDataURL(dataURL);
+});
+
+/* File upload */
+fileInput.addEventListener('change', (e)=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  const reader = new FileReader();
+  reader.onload = (ev)=>{
+    showPreviewFromDataURL(ev.target.result);
+  };
+  reader.readAsDataURL(f);
+});
+
+function showPreviewFromDataURL(dataURL){
+  preview.src = dataURL;
+  preview.style.display = "block";
+  canvas.style.display = "none";
+  previewInfo.textContent = "Imagen cargada. Selecciona un marco y pulsa 'Aplicar marco'.";
+  // create Image object for later composition
+  currentImage = new Image();
+  currentImage.onload = ()=>{ /* ready */ };
+  currentImage.src = dataURL;
+}
+
+/* Apply frame: compose image + frame on canvas */
+document.getElementById('applyFrame').addEventListener('click', ()=>{
+  if(!currentImage) return alert("Sube una foto o toma una con la cámara primero.");
+  // desired output width: keep reasonable (1200x800)
+  const outW = FRAME_W;
+  const outH = FRAME_H;
+  canvas.width = outW;
+  canvas.height = outH;
+  const cctx = canvas.getContext('2d');
+
+  // fill background white
+  cctx.fillStyle = "#fff";
+  cctx.fillRect(0,0,outW,outH);
+
+  // draw the image centered and cover the inner cutout
+  // Frame border thickness (same logic as drawFrame): border portion
+  const border = Math.round(Math.min(outW,outH) * 0.14);
+  const innerW = outW - border*2;
+  const innerH = outH - border*2;
+
+  // compute cover-fit image into inner box (cover)
+  const imgW = currentImage.width;
+  const imgH = currentImage.height;
+  const imgRatio = imgW/imgH;
+  const boxRatio = innerW/innerH;
+  let drawW, drawH, drawX, drawY;
+  if(imgRatio > boxRatio){
+    // image is wider -> match height
+    drawH = innerH;
+    drawW = imgRatio * drawH;
+    drawX = border - (drawW - innerW)/2;
+    drawY = border;
+  } else {
+    drawW = innerW;
+    drawH = drawW / imgRatio;
+    drawX = border;
+    drawY = border - (drawH - innerH)/2;
+  }
+
+  cctx.drawImage(currentImage, drawX, drawY, drawW, drawH);
+
+  // Now draw the selected frame overlay
+  drawFrame(cctx, outW, outH, frames[selectedFrameIndex], false);
+
+  // draw user custom message if provided
+  const userText = messageText.value.trim();
+  if(userText){
+    cctx.fillStyle = "#fff";
+    cctx.font = "700 42px sans-serif";
+    cctx.textAlign = "center";
+    cctx.fillText(userText, outW/2, outH - border/2);
+  }
+
+  // show final preview (dataURL)
+  const finalDataURL = canvas.toDataURL('image/png');
+  preview.src = finalDataURL;
+  preview.style.display = "block";
+  canvas.style.display = "none";
+  previewInfo.textContent = "Marco aplicado — puedes descargar o compartir.";
+}
+
+/* Download */
+document.getElementById('downloadBtn').addEventListener('click', ()=>{
+  if(!preview.src) return alert("No hay imagen para descargar.");
+  const a = document.createElement('a');
+  a.href = preview.src;
+  a.download = 'selfie_norte_de_veracruz.png';
+  a.click();
+});
+
+/* Native share (preferred on mobile) */
+document.getElementById('nativeShare').addEventListener('click', async ()=>{
+  if(!preview.src) return alert("Aplica un marco primero.");
+  try{
+    const blob = await dataURLtoBlob(preview.src);
+    const file = new File([blob], "selfie_norte_de_veracruz.png", { type: blob.type });
+    if(navigator.canShare && navigator.canShare({ files: [file] })){
+      // share with the file
+      await navigator.share({
+        files: [file],
+        title: "#NorteDeVeracruz — Estoy contigo",
+        text: messageText.value || "Apoyo al #NorteDeVeracruz — estamos contigo"
+      });
+    } else if(navigator.share){
+      // some browsers allow share but not files
+      await navigator.share({
+        title: "#NorteDeVeracruz — Estoy contigo",
+        text: messageText.value || "Apoyo al #NorteDeVeracruz — estamos contigo",
+        url: preview.src // some browsers accept url (rare for data urls)
+      });
+    } else {
+      alert("Compartir nativo no disponible en este navegador. Usa WhatsApp o descarga la imagen y compártela manualmente.");
+    }
+  }catch(err){
+    console.error(err);
+    alert("Error al compartir: " + (err && err.message ? err.message : err));
+  }
+});
+
+/* WhatsApp fallback - opens web with prefilled text */
+document.getElementById('waShare').addEventListener('click', ()=>{
+  if(!preview.src) return alert("Aplica un marco primero.");
+  const text = encodeURIComponent((messageText.value || "Apoyo al #NorteDeVeracruz — estamos contigo") + "\nCompartiendo desde Selfies Solidarias.");
+  // Note: WhatsApp web/mobile cannot accept image data via URL - user will need to attach image manually after opening chat.
+  const waUrl = `https://api.whatsapp.com/send?text=${text}`;
+  window.open(waUrl,'_blank');
+});
+
+/* Reset */
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  currentImage = null;
+  preview.src = "";
+  preview.style.display = "none";
+  previewInfo.textContent = "No hay imagen aún.";
+  messageText.value = "";
+});
+
+/* Utilities */
+function dataURLtoBlob(dataurl) {
+  return fetch(dataurl).then(res=>res.blob());
+}
+
+populateThumbnails();
+
+/* select first thumbnail by default visually */
+const firstThumb = framesGrid.querySelector('.frame-thumb');
+if(firstThumb) firstThumb.dataset.selected = "true";
+
+</script>
+</body>
+</html>
